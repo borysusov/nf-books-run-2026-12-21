@@ -11,6 +11,7 @@
     "./frame": "./src/core/frame.ts",
     "./config": "./src/core/config.ts",
     "./wheel": "./src/core/wheel.ts",
+    "./still": "./src/react/still.tsx",
     "./placeholders": "./scripts/placeholder-page.mjs"
   },
   "bin": {
