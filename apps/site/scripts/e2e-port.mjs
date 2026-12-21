@@ -27,6 +27,3 @@ export function checkout() {
   ];
   return { checkoutPath, isMainCheckout: resolve(SITE, commonDir) === gitDir };
 }
-
-/** This worktree's e2e port: `pnpm e2e` and `pnpm frames`, or `pnpm e2e:real` when `real` is set. */
-export const worktreePort = (real = false) => e2ePort({ ...checkout(), real });
