@@ -189,3 +189,41 @@ test('a 0×0 box never leaves a queued Switch fitted wrong (#291)', () => {
   until(c, () => !!c.switching?.settled);
   expect([c.index, c.shown]).toEqual([0, 0]);
 });
+
+test('two steps with no React render between them Switch two Books', () => {
+  // the arrow keys and the wheel step from the controller's own Book, not from a copy the screen rendered earlier
+  const c = make(4);
+  c.step(1, BOX);
+  expect(c.index).toBe(1);
+  expect(c.switching).toMatchObject({ from: 0, to: 1, dir: 1, settled: false });
+  c.step(1, BOX); // the same frame: nothing has rendered Book 1 yet
+  until(c, () => c.index === 2 && c.switching?.settled === true);
+  expect(c.switching).toMatchObject({ from: 1, to: 2, dir: 1, settled: true });
+  expect(c.shown).toBe(2);
+  c.ready();
+  expect(c.switching).toBeNull();
+  expect(c.index).toBe(2);
+});
+
+test('a step made just after a queued Switch has started is measured from the controller’s current Book', () => {
+  const c = make(4);
+  c.request(1, BOX);
+  frames(c, 3);
+  c.request(2, BOX); // queued: runs once the cube settles on Book 1
+  until(c, () => c.switching?.from === 1 && c.switching.to === 2);
+  // the queued Switch has just started: the controller is heading to Book 2, whatever the screen rendered
+  expect(c.index).toBe(2);
+  frames(c, 3);
+  const at = c.turn;
+  c.step(-1, BOX); // Up: back to Book 1, the cube turning back from where it is, not a queued Switch to Book 0
+  expect(c.index).toBe(1);
+  expect(c.turn).toBe(at);
+  expect(c.switching).toMatchObject({ from: 1, to: 2, dir: 1, settled: false });
+  const back = until(c, () => c.switching === null);
+  expect(Math.max(...back)).toBeLessThan(1);
+  expect(c.index).toBe(1);
+  expect(c.shown).toBe(1);
+  frames(c, 30);
+  expect(c.index).toBe(1); // nothing was left queued
+  expect(c.switching).toBeNull();
+});
