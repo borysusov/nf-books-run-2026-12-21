@@ -1,5 +1,6 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import {
   bookJsonSchema,
@@ -54,7 +55,9 @@ const SITE_TEXT = {
 /**
  * `doc` with the imported Books, each keeping the Title, Translated titles and description `doc` already
  * has for its slug, and `doc`'s site text (`SITE_TEXT` for each piece it has none of): the store owns the
- * text, the seed owns the images and settings (ADR-0008), the site-wide ones from `site`.
+ * text, the seed owns the images and settings (ADR-0008), the site-wide ones from `site`. A Book the import
+ * leaves as `doc` has it also keeps its `updatedAt`, so reseeding unchanged folders rewrites the documents
+ * byte for byte (#7).
  */
 const withStoreText = (doc: Manifest, books: Book[], site: SiteJson): Manifest =>
   manifestSchema.parse({
@@ -63,9 +66,16 @@ const withStoreText = (doc: Manifest, books: Book[], site: SiteJson): Manifest =
     podcastsUrl: site.podcastsUrl,
     books: books.map((b) => {
       const stored = doc.books.find((s) => s.slug === b.slug);
-      return stored
-        ? { ...b, title: stored.title, titleTranslation: stored.titleTranslation, description: stored.description }
-        : b;
+      if (!stored) return b;
+      const merged = {
+        ...b,
+        title: stored.title,
+        titleTranslation: stored.titleTranslation,
+        description: stored.description,
+      };
+      return isDeepStrictEqual({ ...merged, updatedAt: stored.updatedAt }, stored)
+        ? { ...merged, updatedAt: stored.updatedAt }
+        : merged;
     }),
   });
 

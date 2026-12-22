@@ -305,6 +305,26 @@ describe('seed: Book folders → store', { timeout: 30_000 }, () => {
       expect(await files()).toEqual(first);
     });
 
+    it('a reseed that changes a Book gives it a new updatedAt, and leaves an unchanged one its own (#7)', async () => {
+      await bookFolder('book-one', details(), { '001.png': await png(10), '002.png': await png(20) });
+      await bookFolder('book-two', details({ id: 'b2', slug: 'book-two', shelfOrder: 1 }), { '01.svg': svg(1) });
+      await seed(originals, store);
+      const stamps = async () =>
+        Object.fromEntries(
+          (await read(PUBLISHED_KEY)).books.map((b: { slug: string; updatedAt: string }) => [b.slug, b.updatedAt]),
+        );
+      const first = await stamps();
+      await new Promise((r) => setTimeout(r, 20));
+      await writeFile(
+        join(originals, 'book-two', 'book.json'),
+        JSON.stringify(details({ id: 'b2', slug: 'book-two', shelfOrder: 2 })),
+      );
+      await seed(originals, store);
+      const second = await stamps();
+      expect(second['book-one']).toBe(first['book-one']);
+      expect(Date.parse(second['book-two'])).toBeGreaterThan(Date.parse(first['book-two']));
+    });
+
     it("keeps each document's own edited text, takes images and settings from the import, and passes the public-files check", async () => {
       await bookFolder('book-one', details(), { '001.png': await png(10), '002.png': await png(20) });
       await seed(originals, store);
