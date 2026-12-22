@@ -280,6 +280,31 @@ describe('seed: Book folders → store', { timeout: 30_000 }, () => {
       expect((await read(DRAFT_KEY)).books.map((b: { slug: string }) => b.slug)).toEqual(['book-one']);
     });
 
+    it('reseeding unchanged Book folders, later, leaves every file in the store byte for byte as it was (#7)', async () => {
+      await bookFolder('book-one', details(), { '001.png': await png(10), '002.png': await png(20) });
+      await bookFolder('book-two', details({ id: 'b2', slug: 'book-two', shelfOrder: 1 }), {
+        '01.svg': svg(1),
+        '02.svg': svg(2),
+      });
+      const files = async () => {
+        const all: Record<string, string> = {};
+        for (const [sub, storage] of [
+          ['content', content()],
+          ['public', folderStorage(join(store, 'public'))],
+        ] as const)
+          for (const key of (await storage.list()).sort()) all[`${sub}/${key}`] = hash((await storage.get(key))!);
+        return all;
+      };
+      await seed(originals, store);
+      const first = await files();
+      const before = { draft: await read(DRAFT_KEY), published: await read(PUBLISHED_KEY) };
+      // a later run: a clock that has moved on must not show in the documents
+      await new Promise((r) => setTimeout(r, 20));
+      await seed(originals, store);
+      expect({ draft: await read(DRAFT_KEY), published: await read(PUBLISHED_KEY) }).toEqual(before);
+      expect(await files()).toEqual(first);
+    });
+
     it("keeps each document's own edited text, takes images and settings from the import, and passes the public-files check", async () => {
       await bookFolder('book-one', details(), { '001.png': await png(10), '002.png': await png(20) });
       await seed(originals, store);
