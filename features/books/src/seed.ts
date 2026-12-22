@@ -73,11 +73,26 @@ const withStoreText = (doc: Manifest, books: Book[], site: SiteJson): Manifest =
         titleTranslation: stored.titleTranslation,
         description: stored.description,
       };
-      return isDeepStrictEqual({ ...merged, updatedAt: stored.updatedAt }, stored)
-        ? { ...merged, updatedAt: stored.updatedAt }
-        : merged;
+      return keepingStamp(merged, stored);
     }),
   });
+
+/** `book` with `stored`'s `updatedAt` when nothing else about it differs from `stored` (#7). */
+const keepingStamp = (book: Book, stored: Book | undefined): Book =>
+  stored && isDeepStrictEqual({ ...book, updatedAt: stored.updatedAt }, stored)
+    ? { ...book, updatedAt: stored.updatedAt }
+    : book;
+
+/** `doc` with each Book keeping the `updatedAt` of its slug in `before` when nothing else about it changed. */
+const withStampsFrom = (doc: Manifest, before: Manifest): Manifest => ({
+  ...doc,
+  books: doc.books.map((b) =>
+    keepingStamp(
+      b,
+      before.books.find((s) => s.slug === b.slug),
+    ),
+  ),
+});
 
 /**
  * A Book with its Book-level `layout` dropped: book.json files and documents written before #289 have it, and the
@@ -118,9 +133,13 @@ async function readSiteJson(originalsDir: string): Promise<SiteJson> {
  * published manifest into `<store>/content`, each merged with the text already there (`withStoreText`).
  * Web copies the previous documents referenced and the new ones do not are removed. A Book in the store
  * with no folder stops the seed before anything is written. Files past the Preview are never opened (ADR-0004).
+ * With `stampsFrom`, another store (one that may not exist), a Book that comes out exactly as that store's
+ * document of the same kind has it keeps that document's `updatedAt`: `pnpm placeholders` seeds a fresh store
+ * this way, so a rerun with no change rewrites the documents byte for byte (#7).
  */
-export async function seed(originalsDir: string, storeDir: string): Promise<void> {
+export async function seed(originalsDir: string, storeDir: string, stampsFrom?: string): Promise<void> {
   const { content, publicStore } = openStore(storeDir);
+  const before = stampsFrom && openStore(stampsFrom).content;
   // An old store's documents have no site title yet: read them as stored, and `withStoreText` fills it.
   const [published, draft] = [
     await readPublished(content, storedBeforeLayoutRemoval),
@@ -173,9 +192,18 @@ export async function seed(originalsDir: string, storeDir: string): Promise<void
     });
   }
 
-  const next = withStoreText(published, books, site);
+  const stamped = async (doc: Manifest, key: string) =>
+    before
+      ? withStampsFrom(
+          doc,
+          key === PUBLISHED_KEY
+            ? await readPublished(before, storedBeforeLayoutRemoval)
+            : await readDraft(before, storedBeforeLayoutRemoval),
+        )
+      : doc;
+  const next = await stamped(withStoreText(published, books, site), PUBLISHED_KEY);
   await write(content, PUBLISHED_KEY, next);
-  await write(content, DRAFT_KEY, withStoreText(draft, books, site));
+  await write(content, DRAFT_KEY, await stamped(withStoreText(draft, books, site), DRAFT_KEY));
   const kept = referencedKeys(next);
   for (const key of new Set([...referencedKeys(published), ...referencedKeys(draft)]))
     if (!kept.has(key)) await publicStore.delete(key);
