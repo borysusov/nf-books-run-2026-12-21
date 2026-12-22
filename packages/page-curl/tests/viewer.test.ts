@@ -177,3 +177,12 @@ describe('Viewer: a Turn (#285)', () => {
     v.dispose();
   });
 });
+
+describe('Viewer: its TurnController (#10)', () => {
+  it('is private: outside code reaches it only through Viewer methods (checked by typecheck)', () => {
+    const outside = (v: InstanceType<typeof Viewer>) =>
+      // @ts-expect-error: `ctrl` is private; outside code uses Viewer methods such as setVerticalDrag
+      v.ctrl;
+    expect(outside).toBeTypeOf('function');
+  });
+});
