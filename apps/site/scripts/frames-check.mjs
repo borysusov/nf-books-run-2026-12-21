@@ -17,7 +17,10 @@ const SITE = resolve(import.meta.dirname, '..');
 const PORT = Number(process.env.FRAMES_PORT ?? 3456);
 const URL = `http://localhost:${PORT}`;
 const BASE = process.argv[2] ?? 'origin/main';
-const TURN_SETTLE = 1500; // ms after a Turn's counter moves before the next: its spring at rest
+// ms after a Turn's gaps are recorded before the next key (#6): the counter moves at the key, the spring (ω 16,
+// critically damped) is at rest ≈ 1.05 s after it, and the 60 frames recorded take 0.5 s at 120 Hz, 1 s at 60 Hz
+const TURN_SETTLE = 750;
+const SWITCH_SETTLE = 1500; // ms after a Switch before the next: the curl in place and idle
 const STALL = 25; // ms: a rAF gap longer than this is a dropped frame the eye sees
 const LOCALES = ['en', 'be', 'ru', 'pl']; // the Title rows differ between Books in some Site languages only (#253)
 const GPU = ['--use-angle=metal', '--ignore-gpu-blocklist']; // the Mac's GPU, as the owner's browser has (#271)
@@ -137,7 +140,7 @@ async function switches(page, paths) {
   for (const { key, at, to } of shelfWalk(paths.length)) {
     out[`${at}→${to}`] = await gaps(page, () => page.keyboard.press(key));
     await page.waitForFunction(() => !document.querySelector('.cube'), null, { timeout: 10_000 });
-    await wait(TURN_SETTLE); // the curl in place and idle before the next Switch
+    await wait(SWITCH_SETTLE);
   }
   return out;
 }
