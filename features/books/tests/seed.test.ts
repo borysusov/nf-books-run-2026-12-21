@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
@@ -278,6 +278,80 @@ describe('seed: Book folders → store', { timeout: 30_000 }, () => {
       await seed(originals, store);
       expect(await read(DRAFT_KEY)).toEqual(await read(PUBLISHED_KEY));
       expect((await read(DRAFT_KEY)).books.map((b: { slug: string }) => b.slug)).toEqual(['book-one']);
+    });
+
+    it('reseeding unchanged Book folders, later, leaves every file in the store byte for byte as it was (#7)', async () => {
+      await bookFolder('book-one', details(), { '001.png': await png(10), '002.png': await png(20) });
+      await bookFolder('book-two', details({ id: 'b2', slug: 'book-two', shelfOrder: 1 }), {
+        '01.svg': svg(1),
+        '02.svg': svg(2),
+      });
+      const files = async () => {
+        const all: Record<string, string> = {};
+        for (const [sub, storage] of [
+          ['content', content()],
+          ['public', folderStorage(join(store, 'public'))],
+        ] as const)
+          for (const key of (await storage.list()).sort()) all[`${sub}/${key}`] = hash((await storage.get(key))!);
+        return all;
+      };
+      await seed(originals, store);
+      const first = await files();
+      const before = { draft: await read(DRAFT_KEY), published: await read(PUBLISHED_KEY) };
+      // a later run: a clock that has moved on must not show in the documents
+      await new Promise((r) => setTimeout(r, 20));
+      await seed(originals, store);
+      expect({ draft: await read(DRAFT_KEY), published: await read(PUBLISHED_KEY) }).toEqual(before);
+      expect(await files()).toEqual(first);
+    });
+
+    it('a reseed that changes a Book gives it a new updatedAt, and leaves an unchanged one its own (#7)', async () => {
+      await bookFolder('book-one', details(), { '001.png': await png(10), '002.png': await png(20) });
+      await bookFolder('book-two', details({ id: 'b2', slug: 'book-two', shelfOrder: 1 }), { '01.svg': svg(1) });
+      await seed(originals, store);
+      const stamps = async () =>
+        Object.fromEntries(
+          (await read(PUBLISHED_KEY)).books.map((b: { slug: string; updatedAt: string }) => [b.slug, b.updatedAt]),
+        );
+      const first = await stamps();
+      await new Promise((r) => setTimeout(r, 20));
+      await writeFile(
+        join(originals, 'book-two', 'book.json'),
+        JSON.stringify(details({ id: 'b2', slug: 'book-two', shelfOrder: 2 })),
+      );
+      await seed(originals, store);
+      const second = await stamps();
+      expect(second['book-one']).toBe(first['book-one']);
+      expect(Date.parse(second['book-two'])).toBeGreaterThan(Date.parse(first['book-two']));
+    });
+
+    it('a fresh store seeded with stamps from the old one takes the new text, and keeps updatedAt only where nothing changed (#7)', async () => {
+      await bookFolder('book-one', details(), { '001.png': await png(10), '002.png': await png(20) });
+      await bookFolder('book-two', details({ id: 'b2', slug: 'book-two', shelfOrder: 1 }), { '01.svg': svg(1) });
+      // a stamps store that does not exist yet is an empty one
+      await seed(originals, store, join(dir, 'missing'));
+      const old = join(dir, 'old');
+      await rename(store, old);
+      const stamps = async () =>
+        Object.fromEntries(
+          (await read(PUBLISHED_KEY)).books.map((b: { slug: string; updatedAt: string }) => [b.slug, b.updatedAt]),
+        );
+      const oldDocs = { draft: await readFile(join(old, 'content', DRAFT_KEY), 'utf8') };
+      await new Promise((r) => setTimeout(r, 20));
+      await writeFile(
+        join(originals, 'book-two', 'book.json'),
+        JSON.stringify(details({ id: 'b2', slug: 'book-two', shelfOrder: 1, title: 'Новая заглушка' })),
+      );
+      await seed(originals, store, old);
+      const published = await read(PUBLISHED_KEY);
+      expect(published.books.map((b: { title: string }) => b.title)).toEqual(['Заглушка', 'Новая заглушка']);
+      const second = await stamps();
+      const first = Object.fromEntries(
+        JSON.parse(oldDocs.draft).books.map((b: { slug: string; updatedAt: string }) => [b.slug, b.updatedAt]),
+      );
+      expect(second['book-one']).toBe(first['book-one']);
+      expect(Date.parse(second['book-two'])).toBeGreaterThan(Date.parse(first['book-two']));
+      expect(await read(DRAFT_KEY)).toEqual(published);
     });
 
     it("keeps each document's own edited text, takes images and settings from the import, and passes the public-files check", async () => {

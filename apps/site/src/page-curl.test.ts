@@ -290,3 +290,33 @@ describe('PageCurl: a jump in place when "open at" changes (#327)', () => {
     expect(last(onPageChange)).toBe(6);
   });
 });
+
+describe('PageCurl: a jump while a Turn is in flight (#12)', () => {
+  it('ends the Turn: all Sheets lie flat once, the jumped-to Pages are reported, and the cancelled Sheet says nothing more', async () => {
+    const pages = book(9);
+    const onPageChange = vi.fn();
+    const onTurning = vi.fn();
+    const ref = createRef<Handle>();
+    const props = { pages, layout: 'spread', onPageChange, onTurning, ref };
+
+    await show({ ...props, openAt: 4 });
+    await vi.waitFor(() => expect(onPageChange).toHaveBeenCalled());
+    expect(last(onPageChange)).toBe(4);
+
+    await act(async () => ref.current!.next()); // a Turn to 6 Pages shown starts
+    expect(last(onTurning)).toBe(true); // the Sheet is in flight
+    expect(last(onPageChange)).toBe(6);
+    onTurning.mockClear();
+    onPageChange.mockClear();
+
+    await show({ ...props, openAt: 0 }); // the jump, before the Turn lands
+
+    expect(onTurning.mock.calls).toEqual([[false]]); // all Sheets lie flat, reported once
+    expect(onPageChange.mock.calls).toEqual([[0]]); // the jumped-to Pages shown
+
+    // long enough for the cancelled Turn to have landed: nothing more comes from its Sheet
+    await act(async () => new Promise((r) => setTimeout(r, 1500)));
+    expect(onTurning.mock.calls).toEqual([[false]]); // no onTurning(true), no second "flat"
+    expect(onPageChange.mock.calls).toEqual([[0]]); // never back to 6 (or 4)
+  });
+});

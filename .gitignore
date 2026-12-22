@@ -11,6 +11,7 @@ next-env.d.ts
 *.tsbuildinfo
 features/books/.placeholders/
 features/books/.originals/
+features/books/.placeholder-store-before/
 features/books/.store/
 test-results/
 playwright-report/

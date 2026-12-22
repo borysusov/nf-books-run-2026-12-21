@@ -14,7 +14,7 @@
     "test": "vitest run",
     "seed": "rm -rf .store && cp -R placeholder-store .store",
     "shapes": "node scripts/shapes.ts",
-    "placeholders": "rm -rf .placeholders .originals placeholder-store && page-curl-placeholders .placeholders && node scripts/placeholders.ts .placeholders .originals && node scripts/seed.ts .originals placeholder-store",
+    "placeholders": "rm -rf .placeholders .originals .placeholder-store-before && { [ ! -d placeholder-store ] || mv placeholder-store .placeholder-store-before; } && page-curl-placeholders .placeholders && node scripts/placeholders.ts .placeholders .originals && node scripts/seed.ts .originals placeholder-store .placeholder-store-before && rm -rf .placeholder-store-before",
     "check-public": "node scripts/check-public.ts .store",
     "import": "node scripts/import.ts"
   },
