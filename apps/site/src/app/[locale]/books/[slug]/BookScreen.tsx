@@ -147,9 +147,13 @@ export function BookScreen({
     });
   };
 
-  /** Switch to Book `to`; past the first or last Book, bounce (switch-controller.ts). */
-  const switchTo = (to: number) => {
-    ctl.request(to, viewBox());
+  /**
+   * Switch to Book `to`, or one Book on (`+1`) or back (`-1`) from the Book the controller is on or heading to, not
+   * from React's `index`, which can lag it (#9); past the first or last Book, bounce (switch-controller.ts).
+   */
+  const switchTo = (to: number | { step: 1 | -1 }) => {
+    if (typeof to === 'number') ctl.request(to, viewBox());
+    else ctl.step(to.step, viewBox());
     sync();
     run();
   };
@@ -170,7 +174,7 @@ export function BookScreen({
     if (!forBook(e)) return;
     const k = e.deltaMode === 1 ? 16 : 1; // lines → px
     const step = wheelSwitch(wheel.current, e.deltaX * k, e.deltaY * k, e.timeStamp);
-    if (step) switchTo(index + step);
+    if (step) switchTo({ step });
   });
   useEffect(() => {
     const listener = (e: WheelEvent) => onWheel(e);
@@ -180,8 +184,8 @@ export function BookScreen({
 
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     if (!forBook(e)) return;
-    if (e.key === 'ArrowDown') switchTo(index + 1);
-    else if (e.key === 'ArrowUp') switchTo(index - 1);
+    if (e.key === 'ArrowDown') switchTo({ step: 1 });
+    else if (e.key === 'ArrowUp') switchTo({ step: -1 });
     else return;
     e.preventDefault();
   });

@@ -104,6 +104,14 @@ export class SwitchController {
   }
 
   /**
+   * One Book on (`1`) or back (`-1`), from the Book the controller is on or heading to (`index`), whatever the Book
+   * screen has rendered so far (#9). Past the first or last Book: bounce, as `request`.
+   */
+  step(dir: 1 | -1, box: Box) {
+    this.request(this.index + dir, box);
+  }
+
+  /**
    * A vertical drag: the cube follows the finger (a drag of the Book's height is a quarter turn, held back past the
    * first or last Book), and on release completes the Switch or springs back. A drag that starts during a Switch or
    * its loading is skipped to its release, also once the Switch is over.
